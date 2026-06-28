@@ -193,6 +193,150 @@ theorem derivative_iterate_coeff (k : ℕ) (f : LaurentSeries V) (n : ℤ) :
 
 end HasseDeriv
 
+/-! ### Coefficient rescaling (`Gₘ` action on Laurent series)
+
+For each unit `u : Rˣ` of a commutative ring `R`, the map sending a Laurent
+series `f` to the series with `n`-th coefficient `u^n * f.coeff n` is a
+ring automorphism of `R⸨X⸩`, packaged as `scaleCoeff u`. Mathematical
+interpretation: the formal substitution `X ↦ u · X`. The family is a group
+homomorphism `Rˣ →* (R⸨X⸩ ≃+* R⸨X⸩)`.
+-/
+
+section ScaleCoeff
+
+variable {R : Type*} [CommRing R]
+
+private lemma scaleCoeffFun_support_aux (u : Rˣ) (f : LaurentSeries R) :
+    Set.IsPWO {n : ℤ | ((u^n : Rˣ) : R) * f.coeff n ≠ 0} := by
+  apply Set.IsPWO.mono f.isPWO_support
+  intro n hn
+  rcases mul_ne_zero_iff.mp hn with ⟨_, hf⟩
+  exact hf
+
+/-- Underlying coefficient-rescaling function: `(scaleCoeffFun u f).coeff n =
+u^n * f.coeff n`. -/
+noncomputable def scaleCoeffFun (u : Rˣ) (f : LaurentSeries R) : LaurentSeries R :=
+  HahnSeries.mk (fun n : ℤ => ((u^n : Rˣ) : R) * f.coeff n)
+                (scaleCoeffFun_support_aux u f)
+
+@[simp] theorem scaleCoeffFun_coeff (u : Rˣ) (f : LaurentSeries R) (n : ℤ) :
+    (scaleCoeffFun u f).coeff n = ((u^n : Rˣ) : R) * f.coeff n := rfl
+
+/-- Coefficient-rescaling ring homomorphism `R⸨X⸩ →+* R⸨X⸩` associated with
+a unit `u : Rˣ`. The `n`-th coefficient of `scaleCoeff u f` is
+`u^n * f.coeff n`. Mathematical interpretation: the formal substitution
+`X ↦ u · X`. -/
+noncomputable def scaleCoeff (u : Rˣ) : LaurentSeries R →+* LaurentSeries R where
+  toFun := scaleCoeffFun u
+  map_zero' := by
+    refine HahnSeries.coeff_inj.mp ?_
+    funext n
+    show ((u^n : Rˣ) : R) * (0 : LaurentSeries R).coeff n = (0 : LaurentSeries R).coeff n
+    simp
+  map_one' := by
+    refine HahnSeries.coeff_inj.mp ?_
+    funext n
+    show ((u^n : Rˣ) : R) * (1 : LaurentSeries R).coeff n = (1 : LaurentSeries R).coeff n
+    rw [HahnSeries.coeff_one]
+    by_cases hn : n = 0
+    · subst hn; simp
+    · simp [hn]
+  map_add' f g := by
+    refine HahnSeries.coeff_inj.mp ?_
+    funext n
+    show ((u^n : Rˣ) : R) * (f + g).coeff n
+        = ((u^n : Rˣ) : R) * f.coeff n + ((u^n : Rˣ) : R) * g.coeff n
+    rw [HahnSeries.coeff_add', Pi.add_apply, mul_add]
+  map_mul' f g := by
+    refine HahnSeries.coeff_inj.mp ?_
+    funext k
+    show ((u^k : Rˣ) : R) * (f * g).coeff k
+        = (HahnSeries.mk (fun n : ℤ => ((u^n : Rˣ) : R) * f.coeff n) _
+            * HahnSeries.mk (fun n : ℤ => ((u^n : Rˣ) : R) * g.coeff n) _).coeff k
+    rw [HahnSeries.coeff_mul, HahnSeries.coeff_mul, Finset.mul_sum]
+    refine Finset.sum_nbij' (fun ij => ij) (fun ij => ij) ?_ ?_ ?_ ?_ ?_
+    · rintro ⟨a, b⟩ hab
+      rw [Finset.mem_addAntidiagonal] at hab ⊢
+      obtain ⟨ha, hb, hab'⟩ := hab
+      refine ⟨?_, ?_, hab'⟩
+      · rw [HahnSeries.mem_support] at ha ⊢
+        intro h
+        apply ha
+        have heq : ((u^a : Rˣ) : R) * f.coeff a = 0 := h
+        rcases mul_eq_zero.mp heq with hua | hf
+        · exact (Units.ne_zero _ hua).elim
+        · exact hf
+      · rw [HahnSeries.mem_support] at hb ⊢
+        intro h
+        apply hb
+        have heq : ((u^b : Rˣ) : R) * g.coeff b = 0 := h
+        rcases mul_eq_zero.mp heq with hub | hg
+        · exact (Units.ne_zero _ hub).elim
+        · exact hg
+    · rintro ⟨a, b⟩ hab
+      rw [Finset.mem_addAntidiagonal] at hab ⊢
+      obtain ⟨ha, hb, hab'⟩ := hab
+      refine ⟨?_, ?_, hab'⟩
+      · rw [HahnSeries.mem_support] at ha ⊢
+        intro h
+        apply ha
+        show ((u^a : Rˣ) : R) * f.coeff a = 0
+        rw [h, mul_zero]
+      · rw [HahnSeries.mem_support] at hb ⊢
+        intro h
+        apply hb
+        show ((u^b : Rˣ) : R) * g.coeff b = 0
+        rw [h, mul_zero]
+    · intro _ _; rfl
+    · intro _ _; rfl
+    · rintro ⟨a, b⟩ hab
+      rw [Finset.mem_addAntidiagonal] at hab
+      obtain ⟨_, _, hk'⟩ := hab
+      show ((u^k : Rˣ) : R) * (f.coeff a * g.coeff b)
+          = ((u^a : Rˣ) : R) * f.coeff a * (((u^b : Rˣ) : R) * g.coeff b)
+      rw [← hk', zpow_add (u : Rˣ), Units.val_mul]
+      ring
+
+@[simp] theorem scaleCoeff_coeff (u : Rˣ) (f : LaurentSeries R) (n : ℤ) :
+    (scaleCoeff u f).coeff n = ((u^n : Rˣ) : R) * f.coeff n := by
+  show (scaleCoeffFun u f).coeff n = ((u^n : Rˣ) : R) * f.coeff n
+  rfl
+
+theorem scaleCoeff_one : scaleCoeff (1 : Rˣ) = RingHom.id (LaurentSeries R) := by
+  refine RingHom.ext fun f => HahnSeries.coeff_inj.mp ?_
+  funext n
+  simp only [scaleCoeff_coeff, RingHom.id_apply]
+  show (((1 : Rˣ)^n : Rˣ) : R) * f.coeff n = f.coeff n
+  simp
+
+theorem scaleCoeff_mul_apply (u v : Rˣ) (f : LaurentSeries R) :
+    scaleCoeff (u * v) f = scaleCoeff u (scaleCoeff v f) := by
+  refine HahnSeries.coeff_inj.mp ?_
+  funext n
+  simp only [scaleCoeff_coeff]
+  rw [mul_zpow, Units.val_mul]
+  ring
+
+/-- The ring-automorphism `R⸨X⸩ ≃+* R⸨X⸩` associated with a unit `u : Rˣ`,
+with inverse `scaleCoeff u⁻¹`. -/
+noncomputable def scaleCoeffEquiv (u : Rˣ) : LaurentSeries R ≃+* LaurentSeries R where
+  toFun f := scaleCoeff u f
+  invFun f := scaleCoeff u⁻¹ f
+  left_inv f := by
+    refine HahnSeries.coeff_inj.mp ?_
+    funext n
+    simp only [scaleCoeff_coeff]
+    rw [← mul_assoc, ← Units.val_mul, ← mul_zpow, inv_mul_cancel, one_zpow, Units.val_one, one_mul]
+  right_inv f := by
+    refine HahnSeries.coeff_inj.mp ?_
+    funext n
+    simp only [scaleCoeff_coeff]
+    rw [← mul_assoc, ← Units.val_mul, ← mul_zpow, mul_inv_cancel, one_zpow, Units.val_one, one_mul]
+  map_mul' := (scaleCoeff u).map_mul'
+  map_add' := (scaleCoeff u).map_add'
+
+end ScaleCoeff
+
 section Semiring
 
 variable [Semiring R]
